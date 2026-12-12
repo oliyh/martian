@@ -1,27 +1,20 @@
 (ns martian.test
   (:require [martian.core :as martian]
-            [martian.interceptors :as interceptors]
-            #?(:clj  [schema.core :as s]
-               :cljs [schema.core :as s :refer [EqSchema]])
+            [martian.interceptors :as interceptors :refer [default-status? exact-status]]
+            [martian.schema :as schema]
             [schema-generators.generators :as g]
             [clojure.test.check.generators :as tcg]
             #?(:clj [tripod.context :as tc])
-            #?(:cljs [cljs.core.async :as a]))
-  #?(:clj (:import [schema.core EqSchema])))
+            #?(:cljs [cljs.core.async :as a])))
 
-(defn- exact-status
-  "Returns the status code that the `status` schema allows, if it's only one."
+(defn- status-codes
+  "Returns the codes from 100 to 599 that a `status` range, like \"2XX\",
+   or a status given as a schema (e.g. in a hand-written handler) allows."
   [status]
-  (when (instance? EqSchema status)
-    (let [code (:v status)]
-      (when (int? code) code))))
-
-(defn- default-status?
-  "Whether the `status` schema is that of a `default` response: any value for
-   OpenAPI, or the symbol `default` for Swagger."
-  [status]
-  (or (= s/Any status)
-      (and (instance? EqSchema status) (= 'default (:v status)))))
+  (if (string? status)
+    (let [from (* 100 (parse-long (subs status 0 1)))]
+      (range from (+ from 100)))
+    (schema/schema-status-codes status)))
 
 (defn- response-codes
   "Returns the status codes that each of `response-schemas` covers, in order:
@@ -31,23 +24,26 @@
    covers, with the success ones (200-399) only when no other response covers
    any, as a `default` response usually describes errors."
   [response-schemas]
-  (let [statuses (map :status response-schemas)
-        allowed  (map (fn [status]
-                        (cond
-                          (exact-status status)    [(exact-status status)]
-                          (default-status? status) nil
-                          :else                    (filter #(nil? (s/check status %)) (range 100 600))))
-                      statuses)
-        exact    (set (keep exact-status statuses))
-        covered  (set (apply concat allowed))
-        success? #(<= 200 % 399)]
-    (map (fn [status codes]
+  (let [statuses    (map :status response-schemas)
+        exacts      (map exact-status statuses)
+        allowed     (map (fn [status exact]
+                           (cond
+                             exact                    [exact]
+                             (default-status? status) nil
+                             :else                    (status-codes status)))
+                         statuses
+                         exacts)
+        exact-codes (set (remove nil? exacts))
+        covered     (set (apply concat allowed))
+        success?    #(<= 200 % 399)]
+    (map (fn [status exact codes]
            (cond
-             (exact-status status)    codes
+             exact                    codes
              (default-status? status) (cond->> (remove covered (range 200 600))
                                         (some success? covered) (remove success?))
-             :else                    (remove exact codes)))
+             :else                    (remove exact-codes codes)))
          statuses
+         exacts
          allowed)))
 
 (defn- response-generator*

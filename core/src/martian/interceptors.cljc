@@ -8,10 +8,8 @@
             [martian.schema :as schema]
             [martian.schema-tools :as schema-tools]
             [martian.utils :as utils]
-            #?(:clj  [schema.core :as s]
-               :cljs [schema.core :as s :refer [EqSchema]])
-            [tripod.context :as tc])
-  #?(:clj (:import [schema.core EqSchema])))
+            [schema.core :as s]
+            [tripod.context :as tc]))
 
 #?(:bb
    ;; reflection issue in babashka -- TODO, submit patch upstream?
@@ -222,12 +220,48 @@
 (defn- empty-body? [body]
   (or (nil? body) (and (string? body) (str/blank? body))))
 
-(defn- default-status?
-  "Whether the `status` schema is that of a `default` response: any value for
-   OpenAPI, or the symbol `default` for Swagger."
+(defn schema-status?
+  "Whether `status` is given as a schema, e.g. in a hand-written handler."
   [status]
-  (or (= s/Any status)
-      (and (instance? EqSchema status) (= 'default (:v status)))))
+  (not (or (int? status) (string? status) (= :default status))))
+
+(defn exact-status
+  "Returns the status code that `status` is, if it's an exact one: a code, or
+   a status given as a schema that allows only one code, e.g. `(s/eq 200)`."
+  [status]
+  (if (int? status)
+    status
+    (when (schema-status? status)
+      (let [codes (schema/schema-status-codes status)]
+        (when (= 1 (count codes)) (first codes))))))
+
+(defn default-status?
+  "Whether `status` is that of a default response: `:default`, or a status given
+   as a schema that allows every code, e.g. `s/Any`, or the symbol `default`, as
+   Swagger's default status was before."
+  [status]
+  (or (= :default status)
+      (and (schema-status? status)
+           (or (= 500 (count (schema/schema-status-codes status)))
+               (nil? (s/check status 'default))))))
+
+(defn- status-rank
+  "Ranks a response schema's `status` from the most specific: an exact code,
+   a range like \"2XX\", and `:default` last.
+
+   A status given as a schema (e.g. in a hand-written handler) ranks by the
+   codes it allows: one is an exact code, and any others a range."
+  [status]
+  (cond (string? status)         1
+        (default-status? status) 2
+        (exact-status status)    0
+        :else                    1))
+
+(defn- matches-status? [status code]
+  (cond (int? status)            (= status code)
+        (string? status)         (and (int? code) (= status (str (quot code 100) "XX")))
+        (default-status? status) true
+        :else                    (nil? (s/check status code))))
 
 (defn- response-schema-for
   "Returns the one of `response-schemas` that `status` belongs to: the one with
@@ -235,12 +269,8 @@
    ranks them."
   [response-schemas status]
   (->> response-schemas
-       (filter #(or (default-status? (:status %))
-                    (nil? (s/check (:status %) status))))
-       (sort-by #(cond
-                   (default-status? (:status %))    2
-                   (instance? EqSchema (:status %)) 0
-                   :else                            1))
+       (filter #(matches-status? (:status %) status))
+       (sort-by #(status-rank (:status %)))
        (first)))
 
 (defn validate-response-body

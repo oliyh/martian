@@ -43,7 +43,7 @@
               (s/optional-key :status)   (s/enum "sold" "pending" "available")}}
             :route-name     :update-pet
             :response-schemas
-            [{:status (s/eq 200)
+            [{:status 200
               :body
               {(s/optional-key :id)       s/Int
                :name                      s/Str
@@ -53,9 +53,9 @@
                (s/optional-key :tags)     [{(s/optional-key :id)   s/Int
                                             (s/optional-key :name) s/Str}]
                (s/optional-key :status)   (s/enum "sold" "pending" "available")}}
-             {:status (s/eq 400) :body nil}
-             {:status (s/eq 404) :body nil}
-             {:status (s/eq 405) :body nil}]}
+             {:status 400 :body nil}
+             {:status 404 :body nil}
+             {:status 405 :body nil}]}
 
            (-> openapi-json
                (openapi->handlers {:encodes ["application/json" "application/octet-stream"]
@@ -90,9 +90,9 @@
             :body-schema nil,
             :route-name :get-project-configuration,
             :response-schemas
-            [{:status (s/eq 200), :body s/Str}
-             {:status (s/eq 403), :body nil}
-             {:status (s/eq 404), :body nil}]}
+            [{:status 200, :body s/Str}
+             {:status 403, :body nil}
+             {:status 404, :body nil}]}
            (-> openapi-2-json
                (openapi->handlers {:encodes ["application/json" "application/octet-stream"]
                                    :decodes ["application/json" "application/octet-stream"]})
@@ -166,9 +166,9 @@
                                    :readOnly true}}}}}}
         [handler] (openapi->handlers openapi-json {:encodes ["application/json"]
                                                    :decodes ["application/json"]})]
-    (is (= [{:status (s/eq 401)
+    (is (= [{:status 401
              :body {(s/optional-key :code) s/Int (s/optional-key :details) s/Str}}
-            {:status (s/eq 404)
+            {:status 404
              :body {(s/optional-key :code) s/Int (s/optional-key :details) s/Str}}]
            (:response-schemas handler)))))
 
@@ -195,7 +195,7 @@
                                    :readOnly true}}}}}}
         [handler] (openapi->handlers openapi-json {:encodes ["application/json"]
                                                    :decodes ["application/json"]})]
-    (is (= [{:status (s/eq 404)
+    (is (= [{:status 404
              :body {(s/optional-key :code) s/Int (s/optional-key :details) s/Str}}]
            (:response-schemas handler)))))
 
@@ -341,19 +341,11 @@
                                                 {:schema {:type "integer"
                                                           :description "A number"}}}}}}}}})]
     (doseq [n [1 2 3 4 5]]
-      (let [openapi-json (oas-for n)
-            [handler] (openapi->handlers openapi-json {:encodes ["application/json"]
-                                                       :decodes ["application/json"]})
-            response-schemas (:response-schemas handler)
-            status-schema (:status (first response-schemas))
-            valid-statuses (repeatedly 3 #(+ (* n 100) (rand-int 100))) ; sample 3 ints in range
-            invalid-status (* (inc n) 100)]
-        (testing (str "checks response status range schema for " n "XX")
-          (doseq [status valid-statuses]
-            (is (s/validate status-schema status)))
-          (is (thrown? #?(:clj Throwable
-                          :cljs :default)
-                       (s/validate status-schema invalid-status))))))))
+      (let [[handler] (openapi->handlers (oas-for n) {:encodes ["application/json"]
+                                                      :decodes ["application/json"]})]
+        (testing (str "keeps the " n "XX status range as it is")
+          (is (= (str n "XX")
+                 (:status (first (:response-schemas handler))))))))))
 
 (deftest base-url-test
   (let [openapi-abs-server {:openapi "3.1.0" :servers [{:url "https://sandbox.example.com"}]}
@@ -404,3 +396,17 @@
     (testing "Swagger — absolute spec URL: origin + basePath"
       (is (= "http://localhost:8888/v2"
              (base-url "http://localhost:8888/swagger.json" nil swagger-json))))))
+
+(deftest response-keys-that-are-not-statuses-test
+  (let [[handler] (openapi->handlers
+                   {:paths {(keyword "/thing")
+                            {:get {:operationId "get-thing"
+                                   :responses {:200 {:description "OK"}
+                                               :2XX {:description "Range"}
+                                               :default {:description "Default"}
+                                               :x-extension {:description "Not a response"}
+                                               :2xx {:description "Lowercase, not a range"}}}}}}
+                   {:encodes ["application/json"]
+                    :decodes ["application/json"]})]
+    (is (= #{200 "2XX" :default}
+           (set (map :status (:response-schemas handler)))))))

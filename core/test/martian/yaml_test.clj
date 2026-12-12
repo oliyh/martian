@@ -41,7 +41,7 @@
               (s/optional-key :status)   (s/enum "sold" "pending" "available")}}
             :route-name     :update-pet
             :response-schemas
-            [{:status (s/eq 200)
+            [{:status 200
               :body
               {(s/optional-key :id)       s/Int
                :name                      s/Str
@@ -51,9 +51,9 @@
                (s/optional-key :tags)     [{(s/optional-key :id)   s/Int
                                             (s/optional-key :name) s/Str}]
                (s/optional-key :status)   (s/enum "sold" "pending" "available")}}
-             {:status (s/eq 400) :body nil}
-             {:status (s/eq 404) :body nil}
-             {:status (s/eq 405) :body nil}]}
+             {:status 400 :body nil}
+             {:status 404 :body nil}
+             {:status 405 :body nil}]}
 
            (-> openapi-yaml
                (yaml/cleanup)

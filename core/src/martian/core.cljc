@@ -152,6 +152,14 @@
     {`clojure.core.protocols/nav (fn [_coll _k [route-name _summary]]
                                    (explore martian route-name))}))
 
+(defn- returns-key
+  "Returns the key of a response of `status` in what `explore` returns:
+   the status itself, or the code that a status given as a schema allows
+   when it allows only one, e.g. 200 for `(s/eq 200)`, as Martian always
+   keyed it."
+  [status]
+  (or (interceptors/exact-status status) status))
+
 (defn explore
   "Explores the given Martian instance or a particular handler with the given
    `route-name`, if any.
@@ -168,7 +176,7 @@
      (-> {:summary summary
           :parameters (collect-parameters handler)
           :returns (->> (:response-schemas handler)
-                        (map (juxt (comp :v :status) :body))
+                        (map (juxt (comp returns-key :status) :body))
                         (into {}))}
          (cond-> deprecated? (assoc :deprecated? true))))))
 

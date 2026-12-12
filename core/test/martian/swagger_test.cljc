@@ -13,8 +13,8 @@
                                       :responses {:200 {:description "The deleted pet"
                                                         :schema {:type "string"}}
                                                   :204 {:description "Deleted, no body"}}}}}})]
-    (is (= [{:status (s/eq 200) :body s/Str}
-            {:status (s/eq 204) :body nil}]
+    (is (= [{:status 200 :body s/Str}
+            {:status 204 :body nil}]
            (:response-schemas handler)))))
 
 (deftest parameter-schemas-test
@@ -127,16 +127,16 @@
                                     :400 {:schema {:type "string"}}
                                     :404 {:schema {:type "string"}}}}}}}
         [handler] (swagger/swagger->handlers swagger-json)]
-    (is (= [{:status (s/eq 200),
+    (is (= [{:status 200,
              :body {(s/optional-key :name) (s/maybe s/Str),
                     (s/optional-key :age) (s/maybe s/Int),
                     (s/optional-key :type) (s/maybe s/Str)}}
-            {:status (s/eq 201),
+            {:status 201,
              :body {:name s/Str,
                     (s/optional-key :age) (s/maybe s/Int)}}
-            {:status (s/eq 400)
+            {:status 400
              :body s/Str}
-            {:status (s/eq 404)
+            {:status 404
              :body s/Str}]
            (:response-schemas handler)))))
 
@@ -171,7 +171,7 @@
             (s/maybe {:operation (st/default (s/enum "=" "contains" "like" "startswith") "=")
                       :value s/Str})}},
           :route-name :phones,
-          :response-schemas [{:status (s/eq 'default), :body nil}]}
+          :response-schemas [{:status :default, :body nil}]}
 
          (->> (json-resource "swagger-issue-111.json")
               (swagger/swagger->handlers)
