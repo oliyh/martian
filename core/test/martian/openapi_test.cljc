@@ -410,3 +410,14 @@
                     :decodes ["application/json"]})]
     (is (= #{200 "2XX" :default}
            (set (map :status (:response-schemas handler)))))))
+
+(deftest numeric-response-keys-test
+  (let [[handler] (openapi->handlers
+                   {:paths {(keyword "/thing")
+                            {:get {:operationId "get-thing"
+                                   :responses {200 {:description "OK"}
+                                               404 {:description "Not found"}}}}}}
+                   {:encodes ["application/json"]
+                    :decodes ["application/json"]})]
+    (is (= #{200 404}
+           (set (map :status (:response-schemas handler)))))))

@@ -145,12 +145,19 @@
                  (openapi->schema (:schema param) components)}))
          parameters)))
 
+(defn- response-status
+  "Returns the status of a response that a spec keys by `k`: a code, a range
+   like \"2XX\" or `:default`, or `nil` if `k` is none of these."
+  [k]
+  (let [k (cond-> k (not (number? k)) name)]
+    (cond (number? k)                 k
+          (= "default" k)             :default
+          (re-matches #"[12345]XX" k) k
+          :else                       (parse-long k))))
+
 (defn- process-responses [responses components content-types]
-  (for [[status-code value] responses
-        :let  [status-code (name status-code)
-               status      (cond (= "default" status-code)             :default
-                                 (re-matches #"[12345]XX" status-code) status-code
-                                 :else                                 (parse-long status-code))]
+  (for [[k value] responses
+        :let  [status (response-status k)]
         ;; NB: Any other key, e.g. an `x-` extension, isn't a response.
         :when (some? status)
         :let  [[json-schema content-type] (get-matching-schema value content-types "Content-Type")]]
