@@ -2,8 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.walk :refer [keywordize-keys]]
             [martian.openapi :refer [produce-route-name tokenise-path unique-route-name?]]
-            [martian.schema :as schema]
-            [schema.core :as s]))
+            [martian.schema :as schema]))
 
 (defn resolve-swagger-params [ref-lookup swagger-params category]
   (->> swagger-params
@@ -34,9 +33,11 @@
 (defn- response-schemas [ref-lookup swagger-responses]
   (for [[status response] swagger-responses
         :let [status-code (cond (number? status) status
-                                (= "default" (name status)) 'default
-                                :else (parse-long (name status)))]]
-    {:status (s/eq status-code)
+                                (= "default" (name status)) :default
+                                :else (parse-long (name status)))]
+        ;; NB: Any other key, e.g. an `x-` extension, isn't a response.
+        :when (some? status-code)]
+    {:status status-code
      :body (when-some [schema (:schema response)]
              (schema/make-schema ref-lookup (assoc schema :required? true)))}))
 

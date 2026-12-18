@@ -342,6 +342,16 @@
     (testing "a response schema without a `:body` key generates a response without one"
       (is (= {:status 200} (first (generate (martian [{:status (s/eq 200)}]) :random 1)))))))
 
+(deftest generated-plain-statuses-test
+  (testing "a range and a `default` response cover the codes that no exact one does"
+    (let [m (openapi-responses {:201 "string" :2XX "integer" :default "boolean"})]
+      (is (every? #(<= 200 % 299) (statuses m :success 100)))
+      (is (every? #(<= 400 % 599) (statuses m :error 100)))))
+
+  (testing "a `default` response gives success codes only if no other response does"
+    (is (every? #(<= 200 % 399) (statuses (openapi-responses {:default "string"}) :success 50)))
+    (is (every? #(<= 400 % 599) (statuses (openapi-responses {:200 "string" :default "string"}) :error 50)))))
+
 (deftest generated-bodies-test
   (testing "a response without a body gets a nil body"
     (is (= {:status 204 :body nil}

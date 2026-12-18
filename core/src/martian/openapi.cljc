@@ -145,37 +145,23 @@
                  (openapi->schema (:schema param) components)}))
          parameters)))
 
-(defn- range-1XX
-  [n] (<= 100 n 199))
-(defn- range-2XX
-  [n] (<= 200 n 299))
-(defn- range-3XX
-  [n] (<= 300 n 399))
-(defn- range-4XX
-  [n] (<= 400 n 499))
-(defn- range-5XX
-  [n] (<= 500 n 599))
+(defn- response-status
+  "Returns the status of a response that a spec keys by `k`: a code, a range
+   like \"2XX\" or `:default`, or `nil` if `k` is none of these."
+  [k]
+  (let [k (cond-> k (not (number? k)) name)]
+    (cond (number? k)                 k
+          (= "default" k)             :default
+          (re-matches #"[12345]XX" k) k
+          :else                       (parse-long k))))
 
 (defn- process-responses [responses components content-types]
-  (for [[status-code value] responses
-        :let                [status-code (name status-code)
-                             [json-schema content-type] (get-matching-schema value content-types "Content-Type")]]
-    {:status       (cond (= status-code "default")
-                         s/Any
-
-                         (number? status-code)
-                         (s/eq status-code)
-
-                         (and (string? status-code) (re-matches #"[12345]XX" status-code))
-                         (s/constrained s/Int (case (first status-code)
-                                                \1 range-1XX
-                                                \2 range-2XX
-                                                \3 range-3XX
-                                                \4 range-4XX
-                                                \5 range-5XX))
-
-                         :else
-                         (s/eq (parse-long (name status-code))))
+  (for [[k value] responses
+        :let  [status (response-status k)]
+        ;; NB: Any other key, e.g. an `x-` extension, isn't a response.
+        :when (some? status)
+        :let  [[json-schema content-type] (get-matching-schema value content-types "Content-Type")]]
+    {:status       status
      :body         (and json-schema (openapi->schema json-schema components))
      :content-type content-type}))
 

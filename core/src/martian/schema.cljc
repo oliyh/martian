@@ -10,6 +10,12 @@
             [martian.parameter-aliases :refer [unalias-data]])
   #?(:clj (:import [schema.core AnythingSchema Maybe EnumSchema EqSchema OptionalKey])))
 
+(def schema-status-codes
+  "Returns the HTTP codes, from 100 to 599, that a response status given
+   as a schema allows, e.g. `(s/eq 200)` in a hand-written handler."
+  (memoize (fn [status]
+             (filterv #(nil? (s/check status %)) (range 100 600)))))
+
 (def format->separator
   {"csv"   ","
    "ssv"   " "

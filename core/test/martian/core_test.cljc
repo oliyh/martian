@@ -869,3 +869,16 @@
               :form-params {:upload "u"}
               :body {:name "n" :extra 1}}
              (martian/request-for m :upload {:id 1 :upload "u" :name "n" :extra 1}))))))
+
+(deftest explore-response-statuses-test
+  (let [m (martian/bootstrap "https://api.org"
+                             [{:route-name :get-thing
+                               :path-parts ["/thing"]
+                               :method :get
+                               :response-schemas [{:status 200 :body s/Str}
+                                                  {:status "4XX" :body s/Int}
+                                                  {:status :default :body s/Bool}
+                                                  {:status (s/eq 201) :body s/Keyword}]}])]
+    (is (= {200 s/Str, "4XX" s/Int, :default s/Bool, 201 s/Keyword}
+           (:returns (martian/explore m :get-thing)))
+        "keys a status by itself, or by its code if a schema allows only one")))

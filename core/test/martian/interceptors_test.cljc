@@ -407,3 +407,24 @@
                         {:body "oops"}
                         {:status nil :body {:message 1}}]]
         (is (happy? [range-2XX default] response strict?) (pr-str [strict? (keys response)]))))))
+
+(deftest validate-response-by-status-data-test
+  (let [handler {:response-schemas [{:status :default :body s/Str}
+                                    {:status "2XX" :body {:id s/Int}}
+                                    {:status 204 :body (s/eq nil)}]}
+        valid? (fn [response]
+                 (let [ctx {:response response :handler handler}]
+                   (= ctx ((:leave (i/validate-response-body {:strict? true})) ctx))))]
+    (testing "the most specific status matching a response wins"
+      (is (valid? {:status 204 :body nil}) "an exact code before a range")
+      (is (valid? {:status 200 :body {:id 1}}) "a range before `:default`")
+      (is (valid? {:status 503 :body "Unavailable"}) "`:default` for any other code"))
+
+    (testing "the body is validated against the matched status's schema"
+      (is (thrown-with-msg? Throwable #"Value does not match schema"
+                            (valid? {:status 201 :body "Created"}))))
+
+    (testing "a response without a status, e.g. an HTTP client's error, isn't validated"
+      (is (valid? {:error (ex-info "Connection refused" {})}))
+      (is (valid? {:body "oops"}))
+      (is (valid? {:status nil :body {:id "x"}})))))
