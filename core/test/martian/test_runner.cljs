@@ -5,6 +5,7 @@
             [martian.openapi-test]
             [martian.parameter-aliases-test]
             [martian.schema-test]
+            [martian.spec-test]
             [martian.swagger-test]))
 
 (defn -main [& args]

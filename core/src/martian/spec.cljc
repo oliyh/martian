@@ -20,6 +20,16 @@
 (s/def ::produces ::media-types)
 (s/def ::consumes ::media-types)
 
+(s/def ::status
+  (s/or :code   (s/int-in 100 600)
+        :range  (s/and string? #(re-matches #"[1-5]XX" %))
+        :default #{:default}
+        ;; a status given as a schema, e.g. `(s/eq 200)` in a hand-written handler
+        :schema #(and (some? %) (satisfies? schema/Schema %))))
+
+(s/def ::response-schema (s/keys :req-un [::status]))
+(s/def ::response-schemas (s/nilable (s/coll-of ::response-schema)))
+
 (s/def ::handler
   (s/keys
    :req-un [::route-name
