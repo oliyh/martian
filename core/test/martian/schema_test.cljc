@@ -508,7 +508,18 @@
         (is (thrown-with-msg? ExceptionInfo #"^Cyclic reference.*"
                               (schema/resolve-ref-object {:$ref "#/definitions/idParam"} {:definitions cyclic-params})))))
     (testing "throws when does not find reference"
-      (is (thrown-with-msg? ExceptionInfo #"^Cannot find reference.*" (schema/resolve-ref-object {:$ref "#/definitions/otherParam"} swagger-spec))))))
+      (is (thrown-with-msg? ExceptionInfo #"^Cannot find reference.*" (schema/resolve-ref-object {:$ref "#/definitions/otherParam"} swagger-spec))))
+    (testing "decodes JSON Pointer escapes in references"
+      (let [schemas {(keyword "time/local-date") {:type "string" :format "date"}
+                     (keyword "a~b")             {:type "integer"}
+                     (keyword "a~1b")            {:type "boolean"}}
+            spec    {:components {:schemas schemas}}]
+        (is (= {:type "string" :format "date"}
+               (schema/resolve-ref-object {:$ref "#/components/schemas/time~1local-date"} spec)))
+        (is (= {:type "integer"}
+               (schema/resolve-ref-object {:$ref "#/components/schemas/a~0b"} spec)))
+        (is (= {:type "boolean"}
+               (schema/resolve-ref-object {:$ref "#/components/schemas/a~01b"} spec)))))))
 
 (def definition
   {:org.chaos-mesh.v1alpha1.NetworkChaos

@@ -148,10 +148,17 @@
                (make-schema ref-lookup param)}))
        (into {})))
 
+(defn- decode-json-pointer-token
+  "Decodes a JSON Pointer reference token (RFC 6901): `~1` stands for `/` and `~0` for `~`."
+  [token]
+  (-> token
+      (string/replace "~1" "/")
+      (string/replace "~0" "~")))
+
 (defn lookup-ref
   [ref ref-lookup]
   (if (string/starts-with? ref "#/")
-    (or (get-in ref-lookup (drop 1 (map keyword (string/split ref #"/"))))
+    (or (get-in ref-lookup (drop 1 (map (comp keyword decode-json-pointer-token) (string/split ref #"/"))))
         (throw (ex-info "Cannot find reference"
                         {:reference ref})))
     (throw (ex-info "Non-local references are not supported yet. References should start ref with '#/'"
